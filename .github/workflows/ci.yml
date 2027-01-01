@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Actions are pinned to a commit, not a tag: a tag can be moved to different code, a commit cannot.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  SOLUTION: src/fraud-rule-engine-service.slnx
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore $SOLUTION
+
+      - name: Build (warnings are errors, NuGet audit fails on vulnerable packages)
+        run: dotnet build $SOLUTION -c Release --no-restore
+
+      - name: Unit tests with coverage
+        run: >
+          dotnet test src/unit-test -c Release --no-build
+          --collect:"XPlat Code Coverage" --results-directory ./coverage
+
+      # Integration tests start real Postgres and Kafka containers via Testcontainers.
+      - name: Integration tests
+        run: dotnet test src/integration-test -c Release --no-build
+
+      - name: Vulnerable / deprecated package report
+        run: |
+          dotnet list $SOLUTION package --vulnerable --include-transitive 2>&1 | tee vulnerable.txt
+          ! grep -q "has the following vulnerable packages" vulnerable.txt
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: coverage
+          path: coverage/**/coverage.cobertura.xml
+
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: build-and-test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Build image
+        run: docker build -t fraud-rule-engine-service:ci .
+
+      # A failed start must end the container so an orchestrator can see and restart it.
+      - name: Invalid settings stop the container with exit code 1
+        run: |
+          docker run -d --name bad-config -e FraudRules__UnusualHourTimeZone=Africa/Nowhere \
+            -e ConnectionStrings__ReadWrite="Host=127.0.0.1;Database=x" fraud-rule-engine-service:ci
+          code=$(timeout 30 docker wait bad-config) || { docker logs bad-config; exit 1; }
+          docker logs bad-config 2>&1 | grep "is not a known time zone"
+          test "$code" = "1"
+
+      - name: Scan image (fails on HIGH/CRITICAL with a fix available)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: fraud-rule-engine-service:ci
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"

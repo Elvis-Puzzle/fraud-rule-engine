@@ -1,0 +1,45 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+[*.{json,yml,yaml,props,csproj,slnx}]
+indent_size = 2
+
+[*.md]
+trim_trailing_whitespace = false
+
+[*.cs]
+csharp_style_namespace_declarations = file_scoped:warning
+dotnet_style_qualification_for_field = false:suggestion
+csharp_using_directive_placement = outside_namespace:warning
+
+# Generated code is not ours to lint.
+[**/Migrations/*.cs]
+generated_code = true
+dotnet_analyzer_diagnostic.severity = none
+
+# ---------------------------------------------------------------------------------------------
+# Deliberate, tracked deferrals. Each is removed by the planned change named below — they are
+# NOT permanent suppressions. Everything else runs at warning level and fails the build.
+# ---------------------------------------------------------------------------------------------
+[*.cs]
+# Logging call sites are converted to [LoggerMessage] source generators as each class is rewritten.
+dotnet_diagnostic.CA1848.severity = suggestion
+dotnet_diagnostic.CA1873.severity = suggestion
+# Namespaces move from fraud_rule_engine_service to FraudEngine.* when the solution is split.
+dotnet_diagnostic.CA1707.severity = suggestion
+# Handler abstractions are renamed (they are message handlers, not .NET event-handler delegates).
+dotnet_diagnostic.CA1711.severity = suggestion
+# The 'to'/'from' query parameters are renamed when the API is versioned (v2 contract).
+dotnet_diagnostic.CA1716.severity = suggestion
+
+# Test projects: naming and logging rules add noise, not safety.
+[src/*-test/**/*.cs]
+dotnet_diagnostic.CA1707.severity = none
+dotnet_diagnostic.CA1861.severity = none
