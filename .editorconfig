@@ -29,17 +29,12 @@ dotnet_analyzer_diagnostic.severity = none
 # NOT permanent suppressions. Everything else runs at warning level and fails the build.
 # ---------------------------------------------------------------------------------------------
 [*.cs]
-# Logging call sites are converted to [LoggerMessage] source generators as each class is rewritten.
-dotnet_diagnostic.CA1848.severity = suggestion
-dotnet_diagnostic.CA1873.severity = suggestion
-# Namespaces move from fraud_rule_engine_service to FraudEngine.* when the solution is split.
-dotnet_diagnostic.CA1707.severity = suggestion
-# Handler abstractions are renamed (they are message handlers, not .NET event-handler delegates).
-dotnet_diagnostic.CA1711.severity = suggestion
 # The 'to'/'from' query parameters are renamed when the API is versioned (v2 contract).
 dotnet_diagnostic.CA1716.severity = suggestion
 
 # Test projects: naming and logging rules add noise, not safety.
-[src/*-test/**/*.cs]
+[tests/**/*.cs]
+# xUnit names its shared-fixture groups "collections".
+dotnet_diagnostic.CA1711.severity = none
 dotnet_diagnostic.CA1707.severity = none
 dotnet_diagnostic.CA1861.severity = none

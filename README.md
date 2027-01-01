@@ -34,59 +34,45 @@ for querying, filtering, and reporting on those cases.
 
 ## Architecture
 
-The service has two independent paths that only meet at the database: an **ingestion path**
-(Kafka → rule evaluation → persistence) and a **retrieval path** (REST API → read-only queries).
+One codebase, two programs that share a database:
 
-### Ingestion & evaluation path
+- **Worker** reads transactions from Kafka, runs the rules, saves cases and publishes events.
+- **API** serves cases over REST. It never connects to Kafka, so it keeps working while the worker or Kafka is down.
 
 ```
 Kafka (transaction-categorized-events)
         │
         ▼
-KafkaConsumerWorker ── permanent failure, or retries used up ──▶ dead-letter topic
+KafkaConsumerWorker ── invalid message, or retries used up ──▶ dead-letter topic
         │
         ▼
-ServiceMessageHandler ──▶ EventHandlerRegistry ──▶ TransactionCategorizedEventHandler
-                                                              │
-                                                              ▼
-                                                   FraudEvaluationService
-                                                   (runs every IFraudRule)
-                                                              │
-                                                              ▼
-                              Postgres, ONE transaction: snapshot + fraud case + outbox row
-                                                              │
-                                                              ▼
-                              OutboxRelayWorker ──▶ Kafka (fraud-case-raised-events)
+MessageDispatcher ──▶ TransactionCategorizedMessageHandler ──▶ FraudEvaluationService (runs every IFraudRule)
+                                                                      │
+                                                                      ▼
+                                      Postgres, ONE transaction: snapshot + fraud case + outbox row
+                                                 │                                  │
+                                                 ▼                                  ▼
+                                      REST API (read-only role)      OutboxRelayWorker ──▶ Kafka (fraud-case-raised-events)
 ```
 
-### Retrieval path
+More detail: [architecture diagrams and failure table](docs/architecture.md) and
+[decision records](docs/adr/README.md), which explain what was chosen, what was rejected and what it costs.
 
-```
-Controllers (FraudCasesController / RulesController)
-        │
-        ▼
-FraudCaseQueryService ──▶ ApplicationReadOnlyContext (Postgres, read-only role)
-```
+### Projects
 
-### Components at a glance
-
-| Component | Responsibility | Location |
+| Project | Contains | May use |
 |---|---|---|
-| `KafkaConsumerWorker` | Long-running background consumer; owns retry, dead-letter and offset-commit logic | `Kafka/KafkaConsumerWorker.cs` |
-| `ServiceMessageHandler` | Deserialises the raw Kafka message, reads the `event-type` header | `Kafka/ServiceMessageHandler.cs` |
-| `EventHandlerRegistry` | Dispatches to the matching `IServiceEventHandler` by event type | `Kafka/EventHandlerRegistry.cs` |
-| `TransactionCategorizedEventHandler` | Validates the event, hands it to the evaluation service | `Kafka/Handlers/TransactionCategorizedEventHandler.cs` |
-| `FraudEvaluationService` | Runs every `IFraudRule`, combines the results, saves the outcome and its outbox event atomically | `Service/FraudEvaluationService.cs` |
-| `OutboxRelayWorker` | Publishes saved outbox events to Kafka, at least once | `Outbox/` |
-| `IFraudRule` implementations | One class per fraud check, independently unit-tested | `Domain/Rules/` |
-| `ApplicationReadWriteContext` | EF Core context used for the write path (evaluation results) | `Persistence/ApplicationReadWriteContext.cs` |
-| `ApplicationReadOnlyContext` | EF Core context used for the retrieval API, backed by a `SELECT`-only DB role | `Persistence/ApplicationReadOnlyContext.cs` |
-| `FraudCasesController` / `RulesController` | REST API surface | `Controllers/` |
-| `FraudCaseQueryService` | Filtering/pagination/aggregation logic behind the retrieval API | `Service/FraudCaseQueryService.cs` |
+| `src/FraudEngine.Domain` | The fraud rules and their models | nothing else in the solution |
+| `src/FraudEngine.Application` | Use cases (evaluate, query), event contracts, validation | Domain |
+| `src/FraudEngine.Infrastructure` | Postgres, Kafka consumer and producer, outbox, health checks | Application |
+| `src/FraudEngine.Api` | REST API | Infrastructure |
+| `src/FraudEngine.Worker` | Kafka consumer, outbox relay, database migrations | Infrastructure |
+
+Tests fail if the rules or use cases start to depend on a database, broker or web library.
 
 ### Key design decisions
 
-#### Rule engine (`Domain/Rules`)
+#### Rule engine (`FraudEngine.Domain/Rules`)
 
 Nine independent, unit-testable rules (`IFraudRule`), each looking only at the current
 transaction plus a bounded window of the account's recent history — no rule talks to Kafka or the
@@ -95,8 +81,8 @@ database directly.
 `HIGH_VALUE` · `VELOCITY` · `STRUCTURING` · `IMPOSSIBLE_TRAVEL` · `UNUSUAL_HOUR` ·
 `NEW_PAYEE_LARGE_TRANSFER` · `BLACKLISTED_MERCHANT` · `DUPLICATE` · `UNSUPPORTED_CURRENCY`
 
-- Thresholds are configured in the `FraudRules` section (`appsettings.json` or environment
-  variables), with no code change. They are read and validated once at startup, so a change takes
+- Thresholds are configured in `fraudrules.json`, shared by both programs, or overridden with
+  environment variables. No code change is needed. They are read and validated once at startup, so a change takes
   effect on restart.
 - Every amount threshold is in one base currency (`BaseCurrency`, ZAR by default). Foreign amounts
   are converted with the configured `CurrencyRates` before comparison. The shipped rates are
@@ -106,14 +92,15 @@ database directly.
 - The unusual-hour window is local time in `UnusualHourTimeZone` (`Africa/Johannesburg` by default).
 - `GET /api/v1/rules` lists every registered rule for transparency/auditing.
 
-#### Messaging (`Kafka/`)
+#### Messaging (`FraudEngine.Infrastructure/Kafka`)
 
 - Consumes `transaction-categorized-events`, dispatches by the `event-type` header via an
-  `EventHandlerRegistry` (so adding a new inbound event type is just registering another
-  `IServiceEventHandler`, no dispatcher changes).
+  `MessageHandlerRegistry` (so adding a new inbound event type is just registering another
+  `IMessageHandler`, no dispatcher changes).
 - Invalid messages go straight to a dead-letter topic. Other failures are first retried in place
   with exponential backoff. Dead letters keep the original payload and headers, plus where the
-  message came from and why it failed. If that publish also fails, the offset stays uncommitted.
+  message came from and why it failed. If that publish also fails, the consumer goes back to the
+  same message instead of moving on, so it is not lost.
 - Kafka is at-least-once, so redelivery of an already-processed transaction is detected and
   answered from the existing result rather than being re-evaluated
   (`FraudEvaluationService.EvaluateAsync`).
@@ -121,7 +108,7 @@ database directly.
   saved with the case and published afterwards, so a Kafka outage delays it but cannot lose it.
   Delivery is at-least-once, so consumers must de-duplicate on `FraudCaseId`.
 
-#### Persistence (`Persistence/`)
+#### Persistence (`FraudEngine.Infrastructure/Persistence`)
 
 EF Core over Postgres, with a read/write split — the write path uses a normal role, the retrieval
 API queries through a separate, least-privilege **read-only** Postgres role that can only ever
@@ -151,14 +138,11 @@ The API requires a bearer token. `dotnet user-jwts` (built into the .NET SDK) ge
 with a throwaway, machine-local dev key — no real identity provider needed for local development.
 
 ```bash
-cd src/fraud-rule-engine-service
-dotnet user-jwts create --name local-dev --audience http://localhost:8080 --role FraudAnalyst
-cd ../..
+dotnet user-jwts create --project src/FraudEngine.Api --name local-dev --audience http://localhost:8080 --role FraudAnalyst
 ```
 
 Copy the printed `Token:` value — you'll pass it as `Authorization: Bearer <token>` on every
-request below. The `cd ../..` returns you to the repo root, where every command below assumes
-you are there.
+request below. Run every command in this README from the repo root.
 
 ### 2. Run everything in Docker
 
@@ -176,7 +160,7 @@ Behind a TLS-inspecting proxy? Drop its root CA into `certs/` (git-ignored) and 
 trust it — see `certs/README.md`.
 
 This starts Postgres, a single-node Kafka broker (KRaft mode), runs EF Core migrations via a
-one-shot `migrate` service, and then the API on **http://localhost:8080**.
+one-shot `migrate` service, and then starts the worker and the API on **http://localhost:8080**.
 
 Optionally, browse Kafka topics/messages visually via [Kafka UI](https://github.com/provectus/kafka-ui)
 on a separate `tools` profile:
@@ -203,7 +187,7 @@ Publishes five sample `transaction-categorized-event` messages (one clean, four 
 straight to Kafka. Watch them get evaluated:
 
 ```bash
-docker compose logs -f fraud-rule-engine-service
+docker compose logs -f worker
 ```
 
 Then query the results:
@@ -233,20 +217,17 @@ docker compose down -v
 
 ## Running Without Docker
 
-This runs the API process directly via the .NET SDK — Postgres and Kafka still need to be
-running somewhere, most simply by starting just those two from the same compose file:
+Postgres and Kafka still need to run somewhere, most simply from the same compose file:
 
 ```bash
 docker compose up -d postgres kafka
-cd src/fraud-rule-engine-service
-dotnet run -- -m     # apply migrations against the connection strings in appsettings.Development.json
-dotnet run            # start the API — listens on http://localhost:5138, not :8080 (see launchSettings.json)
+dotnet run --project src/FraudEngine.Worker -- -m   # apply database migrations, then exit
+dotnet run --project src/FraudEngine.Worker         # consumer and outbox relay, health checks on :5139
+dotnet run --project src/FraudEngine.Api            # in a second terminal, API on http://localhost:5138
 ```
 
-Note the different port: minting a token still works the same way (`--audience` only needs to
-match `ValidAudiences` in configuration, not the actual port), but point `curl`/Swagger at `:5138`
-instead of `:8080` when running this way. `dotnet run` runs in the foreground — `Ctrl+C` to stop
-it, then `cd ../..` to return to the repo root before continuing.
+Use port `5138` instead of `8080` for `curl` and Swagger when running this way. The same token works:
+`--audience` has to match `ValidAudiences` in the configuration, not the port. `Ctrl+C` stops each one.
 
 ## API Reference
 
@@ -273,32 +254,28 @@ A ready-to-import [Insomnia](https://insomnia.rest/) collection covering every e
 ## Testing
 
 ```bash
-cd src
-dotnet test unit-test/fraud-rule-engine-service.UnitTests.csproj         # no external dependencies
-dotnet test integration-test/fraud-rule-engine-service.IntegrationTests.csproj  # starts real Postgres + Kafka containers via Testcontainers — needs Docker
+dotnet test tests/FraudEngine.UnitTests          # no external dependencies
+dotnet test tests/FraudEngine.IntegrationTests   # needs Docker: starts real Postgres and Kafka containers
 ```
 
-Unit tests cover every rule's trigger/no-trigger boundaries (including the `UnusualHourRule`
-overnight wrap-around branch), the evaluation/aggregation service (including the Kafka-redelivery
-idempotency path), the options cross-validation, and the controllers — plus the messaging layer
-itself: `EventHandlerRegistry`'s dispatch/duplicate-registration behaviour, `ServiceMessageHandler`,
-`TransactionCategorizedEventHandler`, and `KafkaConsumerWorker`'s retry/DLQ/commit logic
-(the consumer is built via DI as `IConsumer<string, byte[]>` specifically so a mocked consumer can
-be injected in tests, rather than requiring a real broker). Integration tests exercise the
-repositories against a real Postgres container rather than an in-memory provider, so they catch
-provider-specific issues (naming convention, precision, migrations) that an in-memory double
-would hide. One integration test also spins up a real Kafka broker (via `Testcontainers.Kafka`)
-and drives the full pipeline end-to-end — publish → `KafkaConsumerWorker` consumes → fraud
-evaluation → Postgres persistence → outbox relay → `fraud-case-raised-events` — using the same DI
-wiring (`AddPersistence`, `AddKafkaMessaging`, etc.) as the running service, rather than
-hand-built test doubles.
+- **Unit tests** cover every rule's boundaries, evaluation and redelivery, options validation, the
+  controllers, and the consumer's retry, dead-letter and commit logic.
+- **Architecture tests** (in the unit test project) keep the layers apart and prove that the API starts
+  without Kafka or a database.
+- **Integration tests** run the repositories and the outbox against real Postgres, and the full path
+  from an incoming Kafka message to the published event, including a failing dead-letter publish.
 
 ## Configuration
 
-All fraud-rule thresholds live under `FraudRules` in `appsettings.json` (sub-threshold amounts,
-velocity windows, blacklists, etc.) — see `Domain/Rules/FraudRuleOptions.cs` for the full list and
-defaults. Kafka topics/connection and the Postgres connection strings are under `Kafka` and
-`ConnectionStrings` respectively.
+| Settings | Where |
+|---|---|
+| Rule thresholds, currencies, blacklists (`FraudRules`) | `src/FraudEngine.Application/fraudrules.json`, shared by both programs |
+| `Kafka`, `Outbox` | `src/FraudEngine.Worker/appsettings.json` |
+| `ConnectionStrings` | each program's `appsettings.json` |
+
+Environment variables override all of them, for example `FraudRules__HighValueThreshold=60000`. Set rule
+overrides on **both** programs, so the API lists the same rules the worker applies. Settings are checked at
+startup, and a program with invalid settings exits with code 1.
 
 ## Roadmap & Known Trade-offs
 
@@ -307,7 +284,7 @@ defaults. Kafka topics/connection and the Postgres connection strings are under 
 - **One time zone for all customers** in the unusual-hour rule, not the customer's own location.
 - **Rule settings need a restart.** Versioned settings in the database are planned.
 - **No metrics or tracing yet.**
-
+- **No replay tool for dead letters, and no clean-up of old outbox rows or account history.**
 - **A managed identity provider** (e.g. Keycloak, Auth0, Cognito) instead of `dotnet user-jwts` —
   the app only depends on standard JWT bearer validation, so swapping the issuer is a
   configuration change, not a code change.

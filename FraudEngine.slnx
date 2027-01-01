@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/FraudEngine.Domain/FraudEngine.Domain.csproj" />
+    <Project Path="src/FraudEngine.Application/FraudEngine.Application.csproj" />
+    <Project Path="src/FraudEngine.Infrastructure/FraudEngine.Infrastructure.csproj" />
+    <Project Path="src/FraudEngine.Api/FraudEngine.Api.csproj" />
+    <Project Path="src/FraudEngine.Worker/FraudEngine.Worker.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/FraudEngine.UnitTests/FraudEngine.UnitTests.csproj" />
+    <Project Path="tests/FraudEngine.IntegrationTests/FraudEngine.IntegrationTests.csproj" />
+  </Folder>
+</Solution>

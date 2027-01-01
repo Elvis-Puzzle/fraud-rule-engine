@@ -8,3 +8,7 @@
 README.md
 docker-compose.yml
 scripts
+.github
+docs
+insomnia
+tests

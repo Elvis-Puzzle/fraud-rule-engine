@@ -1,3 +1,6 @@
+# Fixed name, so containers and volumes do not depend on the folder this is cloned into.
+name: fraud-rule-engine
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -37,26 +40,44 @@ services:
       timeout: 5s
       retries: 20
 
+  # Applies database migrations once and exits. Same image as the worker, started with "-m".
   migrate:
-    build: .
-    command: ["dotnet", "fraud-rule-engine-service.dll", "-m"]
+    build:
+      context: .
+      target: worker
+    command: ["-m"]
     environment:
       ConnectionStrings__ReadWrite: "Host=postgres;Port=5432;Database=fraud_rule_engine;Username=fraud_rule_engine;Password=fraud_rule_engine_dev"
-      ConnectionStrings__ReadOnly: "Host=postgres;Port=5432;Database=fraud_rule_engine;Username=fraud_rule_engine_reader;Password=fraud_rule_engine_reader_dev"
-      Kafka__BootstrapServers: "kafka:19092"
     depends_on:
       postgres:
         condition: service_healthy
 
-  fraud-rule-engine-service:
-    build: .
+  # Consumes transactions, evaluates the rules and publishes raised cases.
+  worker:
+    build:
+      context: .
+      target: worker
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__ReadWrite: "Host=postgres;Port=5432;Database=fraud_rule_engine;Username=fraud_rule_engine;Password=fraud_rule_engine_dev"
+      Kafka__BootstrapServers: "kafka:19092"
+    depends_on:
+      kafka:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  # Serves the REST API. It never talks to Kafka, so it does not wait for it.
+  api:
+    build:
+      context: .
+      target: api
     ports:
       - "8080:8080"
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       ConnectionStrings__ReadWrite: "Host=postgres;Port=5432;Database=fraud_rule_engine;Username=fraud_rule_engine;Password=fraud_rule_engine_dev"
       ConnectionStrings__ReadOnly: "Host=postgres;Port=5432;Database=fraud_rule_engine;Username=fraud_rule_engine_reader;Password=fraud_rule_engine_reader_dev"
-      Kafka__BootstrapServers: "kafka:19092"
       Authentication__Schemes__Bearer__ValidIssuer: "dotnet-user-jwts"
       Authentication__Schemes__Bearer__ValidAudiences__0: "http://localhost:8080"
     # Mounts the dev JWT signing key created on the host by `dotnet user-jwts create` (see README)
@@ -65,10 +86,6 @@ services:
     volumes:
       - ${HOME}/.microsoft/usersecrets/e2a0d8dd-f22e-42cd-8468-41344b7a7b47:/home/app/.microsoft/usersecrets/e2a0d8dd-f22e-42cd-8468-41344b7a7b47:ro
     depends_on:
-      postgres:
-        condition: service_healthy
-      kafka:
-        condition: service_healthy
       migrate:
         condition: service_completed_successfully
 
