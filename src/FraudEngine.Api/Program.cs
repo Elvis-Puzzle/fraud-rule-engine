@@ -12,7 +12,6 @@ return await ServiceRunner.RunAsync(async () =>
 {
     var builder = WebApplication.CreateBuilder(args);
 
-    builder.Configuration.AddSharedRuleSettings();
     builder.Host.AddApplicationLogging();
 
     // Same JSON conventions (camelCase properties and enum names) as the Kafka payloads, so a case
@@ -37,8 +36,8 @@ return await ServiceRunner.RunAsync(async () =>
 
     builder.Services.AddScoped<IApplicationContext, ApplicationContext>();
 
-    builder.Services.AddFraudRules(builder.Configuration); // for listing them at /api/v1/rules
     builder.Services.AddFraudCaseQueries();
+    builder.Services.AddRuleManagement();
     builder.Services.AddPersistence(builder.Configuration);
     builder.Services.AddApplicationHealthChecks(builder.Configuration);
 

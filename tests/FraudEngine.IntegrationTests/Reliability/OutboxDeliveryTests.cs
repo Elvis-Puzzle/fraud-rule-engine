@@ -86,12 +86,12 @@ public class OutboxDeliveryTests(PostgresFixture fixture)
         }, JsonSerialiserOptions.Default);
 
         await using var context = fixture.CreateReadWriteContext();
-        var ruleOptions = Options.Create(new FraudRuleOptions());
+        var activeRuleSet = new ActiveRuleSet();
+        activeRuleSet.Replace(RuleSet.Create(1, new FraudRuleOptions()));
         var handler = new TransactionCategorizedMessageHandler(
             new FraudEvaluationService(
-                [new HighValueTransactionRule(ruleOptions, new ConfiguredCurrencyConverter(ruleOptions))],
+                activeRuleSet,
                 new FraudCaseRepository(context),
-                ruleOptions,
                 NullLogger<FraudEvaluationService>.Instance),
             new TransactionCategorizedEventValidator(),
             NullLogger<TransactionCategorizedMessageHandler>.Instance);

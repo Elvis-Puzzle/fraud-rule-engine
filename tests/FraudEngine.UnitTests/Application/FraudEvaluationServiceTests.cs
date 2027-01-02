@@ -8,7 +8,6 @@ using FraudEngine.Domain.Models;
 using FraudEngine.Domain.Rules;
 using FraudEngine.UnitTests.TestHelpers;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using Moq;
 using Shouldly;
 
@@ -17,7 +16,7 @@ namespace FraudEngine.UnitTests.Application;
 public class FraudEvaluationServiceTests
 {
     private readonly Mock<IFraudCaseRepository> _repository = new();
-    private readonly FraudRuleOptions _options = new();
+    private readonly ActiveRuleSet _activeRuleSet = new();
 
     private FraudEvaluationService CreateService(IEnumerable<IFraudRule> rules)
     {
@@ -25,7 +24,8 @@ public class FraudEvaluationServiceTests
             .Setup(r => r.GetRecentHistoryAsync(It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([]);
 
-        return new FraudEvaluationService(rules, _repository.Object, Options.Create(_options), new LoggerFactory().CreateLogger<FraudEvaluationService>());
+        _activeRuleSet.Replace(new RuleSet(7, new FraudRuleOptions(), [.. rules]));
+        return new FraudEvaluationService(_activeRuleSet, _repository.Object, new LoggerFactory().CreateLogger<FraudEvaluationService>());
     }
 
     [Fact]
@@ -59,6 +59,24 @@ public class FraudEvaluationServiceTests
         // Snapshot, case and outbox event go to the repository in ONE call, so they can only commit together.
         _repository.Verify(r => r.RecordEvaluationAsync(
             It.IsAny<Transaction>(), result, It.IsAny<OutboxMessage?>(), "corr-1", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    /// <summary>The settings are swapped while this transaction is being judged. It must still be judged, and recorded, as version 7.</summary>
+    [Fact]
+    public async Task EvaluateAsync_SettingsChangeHalfway_UsesAndRecordsTheVersionItStartedWith()
+    {
+        var oldRule = Mock.Of<IFraudRule>(r =>
+            r.Evaluate(It.IsAny<TransactionEvaluationContext>()) == RuleEvaluationResult.Trigger("OLD", "Old", 70, "old limit"));
+        var service = CreateService([oldRule]);
+        _repository
+            .Setup(r => r.GetRecentHistoryAsync(It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .Callback(() => _activeRuleSet.Replace(new RuleSet(8, new FraudRuleOptions(), [])))
+            .ReturnsAsync([]);
+
+        var result = await service.EvaluateAsync(TransactionFactory.Default(), correlationId: null, CancellationToken.None);
+
+        result.ShouldNotBeNull();
+        result.RuleSettingsVersion.ShouldBe(7);
     }
 
     [Fact]

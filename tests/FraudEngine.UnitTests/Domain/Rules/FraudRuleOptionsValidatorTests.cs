@@ -5,14 +5,12 @@ namespace FraudEngine.UnitTests.Domain.Rules;
 
 public class FraudRuleOptionsValidatorTests
 {
-    private readonly FraudRuleOptionsValidator _validator = new();
-
     [Fact]
     public void Validate_DefaultOptions_Succeeds()
     {
-        var result = _validator.Validate(null, new FraudRuleOptions());
+        var result = FraudRuleOptionsValidator.Validate(new FraudRuleOptions());
 
-        result.Succeeded.ShouldBeTrue();
+        result.ShouldBeEmpty();
     }
 
     [Fact]
@@ -24,10 +22,10 @@ public class FraudRuleOptionsValidatorTests
             StructuringAggregateThreshold = 25_000m
         };
 
-        var result = _validator.Validate(null, options);
+        var result = FraudRuleOptionsValidator.Validate(options);
 
-        result.Failed.ShouldBeTrue();
-        result.Failures.ShouldContain(f => f.Contains(nameof(FraudRuleOptions.StructuringSubThreshold)));
+        result.ShouldNotBeEmpty();
+        result.ShouldContain(f => f.Contains(nameof(FraudRuleOptions.StructuringSubThreshold)));
     }
 
     [Fact]
@@ -39,9 +37,9 @@ public class FraudRuleOptionsValidatorTests
             StructuringAggregateThreshold = 25_000m
         };
 
-        var result = _validator.Validate(null, options);
+        var result = FraudRuleOptionsValidator.Validate(options);
 
-        result.Failed.ShouldBeTrue();
+        result.ShouldNotBeEmpty();
     }
 
     [Fact]
@@ -53,10 +51,10 @@ public class FraudRuleOptionsValidatorTests
             UnusualHourEnd = 5
         };
 
-        var result = _validator.Validate(null, options);
+        var result = FraudRuleOptionsValidator.Validate(options);
 
-        result.Failed.ShouldBeTrue();
-        result.Failures.ShouldContain(f => f.Contains(nameof(FraudRuleOptions.UnusualHourStart)));
+        result.ShouldNotBeEmpty();
+        result.ShouldContain(f => f.Contains(nameof(FraudRuleOptions.UnusualHourStart)));
     }
 
     public static TheoryData<FraudRuleOptions, string> InvalidOptions => new()
@@ -71,9 +69,9 @@ public class FraudRuleOptionsValidatorTests
     [MemberData(nameof(InvalidOptions))]
     public void Validate_SettingThatWouldMisleadARule_Fails(FraudRuleOptions options, string setting)
     {
-        var result = _validator.Validate(null, options);
+        var result = FraudRuleOptionsValidator.Validate(options);
 
-        result.Failed.ShouldBeTrue();
-        result.Failures.ShouldContain(f => f.Contains(setting));
+        result.ShouldNotBeEmpty();
+        result.ShouldContain(f => f.Contains(setting));
     }
 }

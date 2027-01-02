@@ -15,6 +15,7 @@ public sealed class FraudCaseEntity
     public required int OverallScore { get; set; }
     public required FraudCaseStatus Status { get; set; }
     public string? CorrelationId { get; set; }
+    public int? RuleSettingsVersion { get; set; }
     public required DateTimeOffset OccurredAt { get; set; }
     public required DateTimeOffset EvaluatedAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;

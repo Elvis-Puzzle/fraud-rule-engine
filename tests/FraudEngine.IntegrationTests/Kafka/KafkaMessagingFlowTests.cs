@@ -5,7 +5,9 @@ using FraudEngine.Application.Abstractions;
 using FraudEngine.Application.Contracts;
 using FraudEngine.Application.Json;
 using FraudEngine.Application;
+using FraudEngine.Application.Services;
 using FraudEngine.Domain.Models;
+using FraudEngine.Domain.Rules;
 using FraudEngine.Infrastructure.Configuration;
 using FraudEngine.Infrastructure.Kafka;
 using FraudEngine.Infrastructure.Outbox;
@@ -21,7 +23,7 @@ namespace FraudEngine.IntegrationTests.Kafka;
 /// End-to-end test of the messaging layer against a real, disposable Kafka broker (see
 /// <see cref="KafkaFixture"/>) and a real Postgres database (see
 /// <see cref="Persistence.PostgresFixture"/>) — the same production DI wiring
-/// (<c>AddPersistence</c>/<c>AddFraudRules</c>/<c>AddKafkaMessaging</c>) used by
+/// (<c>AddPersistence</c>/<c>AddFraudEvaluation</c>/<c>AddKafkaMessaging</c>) used by
 /// <c>Program.cs</c>, just pointed at test containers instead of the real infrastructure.
 ///
 /// This complements, rather than replaces, the mocked-consumer unit tests in
@@ -63,7 +65,6 @@ public sealed class KafkaMessagingFlowTests(PostgresFixture postgresFixture, Kaf
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddPersistence(configuration);
-        services.AddFraudRules(configuration);
         services.AddFraudEvaluation();
         services.AddKafkaMessaging(configuration);
         services.AddOutboxRelay(configuration);
@@ -72,6 +73,7 @@ public sealed class KafkaMessagingFlowTests(PostgresFixture postgresFixture, Kaf
             _producer = new FlakyDlqProducer(provider.GetRequiredService<KafkaProducerService>(), _dlqTopic));
 
         _provider = services.BuildServiceProvider();
+        _provider.GetRequiredService<ActiveRuleSet>().Replace(RuleSet.Create(1, new FraudRuleOptions()));
         return Task.CompletedTask;
     }
 

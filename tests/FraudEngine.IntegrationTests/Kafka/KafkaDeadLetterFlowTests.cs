@@ -5,7 +5,9 @@ using FraudEngine.Application.Abstractions;
 using FraudEngine.Application.Contracts;
 using FraudEngine.Application.Json;
 using FraudEngine.Application;
+using FraudEngine.Application.Services;
 using FraudEngine.Domain.Models;
+using FraudEngine.Domain.Rules;
 using FraudEngine.Infrastructure.Configuration;
 using FraudEngine.Infrastructure.Kafka.Resilience;
 using FraudEngine.IntegrationTests.Persistence;
@@ -54,11 +56,11 @@ public sealed class KafkaDeadLetterFlowTests(PostgresFixture postgresFixture, Ka
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddPersistence(configuration);
-        services.AddFraudRules(configuration);
         services.AddFraudEvaluation();
         services.AddKafkaMessaging(configuration);
 
         _provider = services.BuildServiceProvider();
+        _provider.GetRequiredService<ActiveRuleSet>().Replace(RuleSet.Create(1, new FraudRuleOptions()));
         return Task.CompletedTask;
     }
 

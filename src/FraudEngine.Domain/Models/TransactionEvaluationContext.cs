@@ -65,5 +65,9 @@ public sealed record FraudCaseResult
     public required FraudCaseStatus Status { get; init; }
     public required DateTimeOffset OccurredAt { get; init; }
     public required DateTimeOffset EvaluatedAt { get; init; }
+
+    /// <summary>The settings version that raised this case. Null only for cases older than versioned settings.</summary>
+    public int? RuleSettingsVersion { get; init; }
+
     public required IReadOnlyList<RuleEvaluationResult> TriggeredRules { get; init; }
 }

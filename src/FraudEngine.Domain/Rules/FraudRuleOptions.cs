@@ -1,21 +1,20 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 
 namespace FraudEngine.Domain.Rules;
 
 /// <summary>
-/// Thresholds for every rule, bound from the "FraudRules" configuration section so risk appetite
-/// can be tuned per environment without a code change. Read once at startup: a change needs a restart.
-/// Every amount is in <see cref="BaseCurrency"/>.
+/// Thresholds for every rule. Stored in the database as numbered versions, so risk appetite can be
+/// tuned without a deployment and every case can be traced to the values that raised it. Every amount is in <see cref="BaseCurrency"/>.
 /// </summary>
-public sealed class FraudRuleOptions
+public sealed record FraudRuleOptions
 {
-    public const string SectionName = "FraudRules";
-
     /// <summary>ISO 4217 code of the currency all thresholds are expressed in.</summary>
     [Required, RegularExpression("^[A-Za-z]{3}$")]
     public string BaseCurrency { get; init; } = "ZAR";
 
     /// <summary>Value of one unit of each supported foreign currency in <see cref="BaseCurrency"/>.</summary>
+    [Required]
     public Dictionary<string, decimal> CurrencyRates { get; init; } = [];
 
     [Range(1, int.MaxValue)]
@@ -55,8 +54,12 @@ public sealed class FraudRuleOptions
     [Range(1, int.MaxValue)]
     public decimal NewPayeeAmountThreshold { get; init; } = 15_000m;
 
+    /// <summary>Kept in its own table, not in the versioned settings: it changes far more often.</summary>
+    [JsonIgnore]
     public string[] BlacklistedMerchantCategoryCodes { get; init; } = [];
 
+    /// <inheritdoc cref="BlacklistedMerchantCategoryCodes"/>
+    [JsonIgnore]
     public string[] BlacklistedMerchantNames { get; init; } = [];
 
     [Range(1, 1440)]

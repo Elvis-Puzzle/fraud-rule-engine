@@ -4,19 +4,14 @@ using FraudEngine.Application.Contracts;
 using FraudEngine.Application.Json;
 using FraudEngine.Application.Models;
 using FraudEngine.Domain.Models;
-using FraudEngine.Domain.Rules;
-using Microsoft.Extensions.Options;
 
 namespace FraudEngine.Application.Services;
 
 public sealed partial class FraudEvaluationService(
-    IEnumerable<IFraudRule> rules,
+    ActiveRuleSet activeRuleSet,
     IFraudCaseRepository repository,
-    IOptions<FraudRuleOptions> options,
     ILogger<FraudEvaluationService> logger) : IFraudEvaluationService
 {
-    private readonly FraudRuleOptions _options = options.Value;
-
     public async Task<FraudCaseResult?> EvaluateAsync(
         Transaction transaction, string? correlationId, CancellationToken cancellationToken)
     {
@@ -28,7 +23,10 @@ public sealed partial class FraudEvaluationService(
             return await repository.GetExistingFraudCaseAsync(transaction.TransactionId, cancellationToken);
         }
 
-        var since = transaction.OccurredAt.AddMinutes(-_options.HistoryLookbackMinutes);
+        // Read once: a settings change halfway through must not affect this transaction.
+        var ruleSet = activeRuleSet.Current;
+
+        var since = transaction.OccurredAt.AddMinutes(-ruleSet.Settings.HistoryLookbackMinutes);
         var history = await repository.GetRecentHistoryAsync(transaction.AccountId, since, cancellationToken);
 
         var context = new TransactionEvaluationContext
@@ -37,7 +35,7 @@ public sealed partial class FraudEvaluationService(
             RecentHistory = history
         };
 
-        var triggered = rules
+        var triggered = ruleSet.Rules
             .Select(rule => rule.Evaluate(context))
             .Where(result => result.Triggered)
             .ToList();
@@ -67,6 +65,7 @@ public sealed partial class FraudEvaluationService(
             Status = FraudCaseStatus.Open,
             OccurredAt = transaction.OccurredAt,
             EvaluatedAt = DateTimeOffset.UtcNow,
+            RuleSettingsVersion = ruleSet.Version,
             TriggeredRules = triggered
         };
 

@@ -56,6 +56,7 @@ internal static class EntityMappings
         Status = entity.Status,
         OccurredAt = entity.OccurredAt,
         EvaluatedAt = entity.EvaluatedAt,
+        RuleSettingsVersion = entity.RuleSettingsVersion,
         TriggeredRules = entity.TriggeredRules.Select(r => new RuleEvaluationResult
         {
             RuleCode = r.RuleCode,

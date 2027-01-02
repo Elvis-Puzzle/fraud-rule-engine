@@ -8,7 +8,6 @@ using FraudEngine.Infrastructure.Persistence.Repositories;
 using FraudEngine.IntegrationTests.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 using Shouldly;
 
 namespace FraudEngine.IntegrationTests.Reliability;
@@ -43,11 +42,11 @@ public class FraudCaseDurabilityTests(PostgresFixture fixture)
 
     private static FraudEvaluationService CreateService(IFraudCaseRepository repository)
     {
-        var options = Options.Create(new FraudRuleOptions());
+        var activeRuleSet = new ActiveRuleSet();
+        activeRuleSet.Replace(RuleSet.Create(1, new FraudRuleOptions()));
         return new FraudEvaluationService(
-            [new HighValueTransactionRule(options, new ConfiguredCurrencyConverter(options))],
+            activeRuleSet,
             repository,
-            options,
             NullLogger<FraudEvaluationService>.Instance);
     }
 

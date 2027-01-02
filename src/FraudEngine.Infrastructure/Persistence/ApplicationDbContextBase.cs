@@ -14,6 +14,8 @@ public abstract class ApplicationDbContextBase(DbContextOptions options) : DbCon
     public DbSet<FraudCaseEntity> FraudCases => Set<FraudCaseEntity>();
     public DbSet<FraudCaseTriggeredRuleEntity> FraudCaseTriggeredRules => Set<FraudCaseTriggeredRuleEntity>();
     public DbSet<OutboxMessageEntity> OutboxMessages => Set<OutboxMessageEntity>();
+    public DbSet<RuleSettingsVersionEntity> RuleSettingsVersions => Set<RuleSettingsVersionEntity>();
+    public DbSet<BlacklistEntryEntity> MerchantBlacklist => Set<BlacklistEntryEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -57,6 +59,30 @@ public abstract class ApplicationDbContextBase(DbContextOptions options) : DbCon
             entity.HasIndex(e => e.CreatedAt)
                 .HasDatabaseName("ix_outbox_messages_pending")
                 .HasFilter("processed_at IS NULL");
+        });
+
+        modelBuilder.Entity<RuleSettingsVersionEntity>(entity =>
+        {
+            entity.HasKey(e => e.Version);
+            entity.Property(e => e.Version).ValueGeneratedNever();
+            entity.Property(e => e.Settings).HasColumnType("jsonb");
+            entity.Property(e => e.Reason).HasMaxLength(500);
+            entity.Property(e => e.CreatedBy).HasMaxLength(200);
+        });
+
+        modelBuilder.Entity<BlacklistEntryEntity>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Kind).HasConversion<string>().HasMaxLength(30);
+            entity.Property(e => e.Value).HasMaxLength(200);
+            entity.Property(e => e.Reason).HasMaxLength(500);
+            entity.Property(e => e.AddedBy).HasMaxLength(200);
+            entity.Property(e => e.RemovedBy).HasMaxLength(200);
+            // Only active entries must be unique, so a removed merchant can be added again later.
+            entity.HasIndex(e => new { e.Kind, e.Value })
+                .IsUnique()
+                .HasDatabaseName("ix_merchant_blacklist_active")
+                .HasFilter("removed_at IS NULL");
         });
     }
 }

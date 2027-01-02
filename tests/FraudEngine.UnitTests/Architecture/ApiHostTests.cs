@@ -27,6 +27,8 @@ public sealed class ApiHostTests(WebApplicationFactory<FraudCasesController> fac
     [InlineData("/health/liveness", HttpStatusCode.OK)]
     [InlineData("/api/v1/rules", HttpStatusCode.Unauthorized)]
     [InlineData("/api/v1/fraud-cases", HttpStatusCode.Unauthorized)]
+    [InlineData("/api/v1/rule-settings", HttpStatusCode.Unauthorized)]
+    [InlineData("/api/v1/merchant-blacklist", HttpStatusCode.Unauthorized)]
     public async Task Api_StartsWithoutDependencies_AndRequiresAToken(string path, HttpStatusCode expected)
     {
         using var client = factory.CreateClient();

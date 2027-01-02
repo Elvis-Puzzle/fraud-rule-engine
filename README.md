@@ -81,9 +81,9 @@ database directly.
 `HIGH_VALUE` · `VELOCITY` · `STRUCTURING` · `IMPOSSIBLE_TRAVEL` · `UNUSUAL_HOUR` ·
 `NEW_PAYEE_LARGE_TRANSFER` · `BLACKLISTED_MERCHANT` · `DUPLICATE` · `UNSUPPORTED_CURRENCY`
 
-- Thresholds are configured in `fraudrules.json`, shared by both programs, or overridden with
-  environment variables. No code change is needed. They are read and validated once at startup, so a change takes
-  effect on restart.
+- Limits are saved in the database as numbered versions, with who changed them, when and why. A change applies
+  within 30 seconds, without a restart, and every case records the version that raised it.
+- The merchant blacklist has its own table, because it changes far more often.
 - Every amount threshold is in one base currency (`BaseCurrency`, ZAR by default). Foreign amounts
   are converted with the configured `CurrencyRates` before comparison. The shipped rates are
   illustrative: set real ones per environment.
@@ -241,6 +241,12 @@ All endpoints require a JWT bearer token (`Authorization: Bearer <token>`).
 | `GET` | `/api/v1/fraud-cases/by-transaction/{transactionId}` | Get the fraud case (if any) for a transaction | any authenticated caller |
 | `GET` | `/api/v1/fraud-cases/summary` | Aggregate counts by severity/rule, for dashboards | any authenticated caller |
 | `PATCH` | `/api/v1/fraud-cases/{id}/status` | Transition a case's investigation status | `FraudAnalyst` |
+| `GET` | `/api/v1/rule-settings` | The limits in use and their version | any authenticated caller |
+| `GET` | `/api/v1/rule-settings/versions`, `/versions/{n}` | History: who changed what, when and why | any authenticated caller |
+| `POST` | `/api/v1/rule-settings/versions` | Change limits (saves a new version) | `FraudRiskManager` |
+| `POST` | `/api/v1/rule-settings/versions/{n}/restore` | Go back to an older version | `FraudRiskManager` |
+| `GET` | `/api/v1/merchant-blacklist` | Search the blacklist | any authenticated caller |
+| `POST`, `DELETE` | `/api/v1/merchant-blacklist`, `/{id}` | Add or remove a merchant | `FraudRiskManager` |
 | `GET` | `/health/liveness` | Liveness probe | none |
 | `GET` | `/health/readiness` | Readiness probe (checks Postgres only, see below) | none |
 
@@ -269,20 +275,43 @@ dotnet test tests/FraudEngine.IntegrationTests   # needs Docker: starts real Pos
 
 | Settings | Where |
 |---|---|
-| Rule thresholds, currencies, blacklists (`FraudRules`) | `src/FraudEngine.Application/fraudrules.json`, shared by both programs |
-| `Kafka`, `Outbox` | `src/FraudEngine.Worker/appsettings.json` |
+| Rule limits, currencies, blacklist | The database, changed through the API (below) |
+| `RuleSettings:Initial` | The first version, saved by the migration step when the database has none. Ignored afterwards |
+| `RuleSettings:RefreshIntervalSeconds`, `Kafka`, `Outbox` | `src/FraudEngine.Worker/appsettings.json` |
 | `ConnectionStrings` | each program's `appsettings.json` |
 
-Environment variables override all of them, for example `FraudRules__HighValueThreshold=60000`. Set rule
-overrides on **both** programs, so the API lists the same rules the worker applies. Settings are checked at
-startup, and a program with invalid settings exits with code 1.
+Environment variables override the files. Settings are checked at startup, and a program with missing or
+invalid settings exits with code 1.
+
+### Changing a rule limit
+
+Needs a token with the `FraudRiskManager` role. Create one with the command from the Quick Start, using
+`--role FraudRiskManager`.
+
+```bash
+# 1. See the current settings and their version
+curl http://localhost:8080/api/v1/rule-settings -H "Authorization: Bearer <token>"
+
+# 2. Send only what changes, and the version you looked at
+curl -X POST http://localhost:8080/api/v1/rule-settings/versions \
+  -H "Authorization: Bearer <token>" -H "Content-Type: application/json" \
+  -d '{"basedOnVersion":1,"reason":"Quarterly risk review","changes":{"highValueThreshold":40000}}'
+
+# 3. Undo: save version 1 again, as a new version
+curl -X POST http://localhost:8080/api/v1/rule-settings/versions/1/restore \
+  -H "Authorization: Bearer <token>" -H "Content-Type: application/json" \
+  -d '{"basedOnVersion":2,"reason":"Too many false alarms"}'
+```
+
+If someone else saved a version in the meantime, the API answers `409` and nothing is overwritten. `currencyRates` is
+replaced as a whole, so send every rate.
 
 ## Roadmap & Known Trade-offs
 
 - **Exchange rates are fixed in configuration.** Good enough to judge whether an amount is large,
   not for accounting. `ICurrencyConverter` is the place to plug in a live rate source.
 - **One time zone for all customers** in the unusual-hour rule, not the customer's own location.
-- **Rule settings need a restart.** Versioned settings in the database are planned.
+- **One person can change a limit alone.** Approval by a second person is not built.
 - **No metrics or tracing yet.**
 - **No replay tool for dead letters, and no clean-up of old outbox rows or account history.**
 - **A managed identity provider** (e.g. Keycloak, Auth0, Cognito) instead of `dotnet user-jwts` —

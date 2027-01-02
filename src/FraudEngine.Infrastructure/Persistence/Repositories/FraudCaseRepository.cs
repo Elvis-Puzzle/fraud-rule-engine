@@ -77,6 +77,7 @@ public sealed class FraudCaseRepository(ApplicationReadWriteContext context) : I
         CorrelationId = correlationId,
         OccurredAt = result.OccurredAt,
         EvaluatedAt = result.EvaluatedAt,
+        RuleSettingsVersion = result.RuleSettingsVersion,
         TriggeredRules = result.TriggeredRules.Select(r => new FraudCaseTriggeredRuleEntity
         {
             Id = Guid.NewGuid(),

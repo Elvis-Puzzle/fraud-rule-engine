@@ -21,6 +21,9 @@ database, broker or web library. `Infrastructure` holds those details. Automated
 - **One process.** Simplest, and how this started, but the two jobs cannot be scaled or deployed separately.
 - **Separate microservices, each with its own database.** Cases would have to be copied between them, adding delay and
   a new way to be inconsistent. No part has a different owner, so that cost buys nothing today.
+- **A separate data service that owns the database, called by both programs.** It would hide the tables behind one API,
+  which helps when several teams or systems need the data. Here only these two programs do. Every read and save would
+  gain a network call, and one outage of that service would stop both programs.
 
 ## Consequences
 - Each program scales on its own, and the API keeps answering while the worker or Kafka is down.

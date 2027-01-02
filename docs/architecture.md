@@ -11,7 +11,8 @@ flowchart LR
     end
     worker -->|fraud-case-raised-events| consumers[Alerts, case tools, other services]
     worker -->|messages that cannot be processed| dlq[[Dead-letter topic]]
-    analyst[Fraud analyst] -->|REST + JWT| api
+    analyst[Fraud analyst] -->|cases| api
+    manager[Risk manager] -->|limits and blacklist| api
 ```
 
 ## Projects and allowed dependencies
@@ -56,6 +57,8 @@ sequenceDiagram
 | Postgres is briefly down | Messages are retried; the API reports "not ready" | Automatic if it returns within the retry time |
 | Postgres is down for longer | Valid messages go to the dead-letter topic as `Transient` | They must be replayed |
 | Invalid message | Goes to the dead-letter topic | Fix at the source, then replay |
-| Invalid settings | The program exits with code 1 at startup | Fix the setting |
+| Rule settings cannot be refreshed | The worker keeps the last good settings and logs an error | Automatic at the next check |
+| Two people change the settings at once | The second one is refused (409) | Read the current settings and try again |
+| Invalid settings at startup | The program exits with code 1 | Fix the setting |
 
 The reasons behind these choices are in the [decision records](adr/README.md).

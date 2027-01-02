@@ -9,10 +9,17 @@ public static class PersistenceConfiguration
 {
     public static IServiceCollection AddPersistence(this IServiceCollection services, IConfiguration configuration)
     {
-        var readWriteConnectionString = configuration.GetConnectionString("ReadWrite")
-            ?? throw new InvalidOperationException("Missing 'ConnectionStrings:ReadWrite'.");
-        var readOnlyConnectionString = configuration.GetConnectionString("ReadOnly")
-            ?? readWriteConnectionString;
+        var readWriteConnectionString = configuration.GetConnectionString("ReadWrite");
+        if (string.IsNullOrWhiteSpace(readWriteConnectionString))
+        {
+            throw new InvalidOperationException("Missing 'ConnectionStrings:ReadWrite'.");
+        }
+
+        var readOnlyConnectionString = configuration.GetConnectionString("ReadOnly");
+        if (string.IsNullOrWhiteSpace(readOnlyConnectionString))
+        {
+            readOnlyConnectionString = readWriteConnectionString;
+        }
 
         services.AddDbContextPool<ApplicationReadWriteContext>(options => options
             .UseNpgsql(readWriteConnectionString, npgsql => npgsql
@@ -26,6 +33,8 @@ public static class PersistenceConfiguration
 
         services.AddScoped<IFraudCaseRepository, FraudCaseRepository>();
         services.AddScoped<IFraudCaseQueryRepository, FraudCaseQueryRepository>();
+        services.AddScoped<IRuleSettingsRepository, RuleSettingsRepository>();
+        services.AddScoped<IMerchantBlacklistRepository, MerchantBlacklistRepository>();
 
         return services;
     }

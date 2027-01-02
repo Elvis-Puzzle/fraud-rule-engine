@@ -1,17 +1,24 @@
-using Microsoft.Extensions.Options;
+using System.ComponentModel.DataAnnotations;
 
 namespace FraudEngine.Domain.Rules;
 
 /// <summary>
-/// Catches nonsensical relationships between two settings that [Range] can't (e.g. a structuring
-/// sub-threshold configured above the aggregate threshold). Wired into ValidateOnStart() alongside
-/// DataAnnotations validation.
+/// Checks each value on its own ([Range] and friends) and then the relationships between values, such
+/// as a structuring sub-threshold above the aggregate threshold. Used both when settings are changed
+/// and when they are loaded, so invalid settings can neither be saved nor used.
 /// </summary>
-public sealed class FraudRuleOptionsValidator : IValidateOptions<FraudRuleOptions>
+public static class FraudRuleOptionsValidator
 {
-    public ValidateOptionsResult Validate(string? name, FraudRuleOptions options)
+    /// <summary>Returns every problem found; empty means valid.</summary>
+    public static IReadOnlyList<string> Validate(FraudRuleOptions options)
     {
-        var failures = new List<string>();
+        var results = new List<ValidationResult>();
+        Validator.TryValidateObject(options, new ValidationContext(options), results, validateAllProperties: true);
+        var failures = results.Select(result => result.ErrorMessage ?? "Invalid value.").ToList();
+        if (failures.Count > 0)
+        {
+            return failures; // the checks below assume each value is sane
+        }
 
         if (options.StructuringSubThreshold >= options.StructuringAggregateThreshold)
         {
@@ -58,8 +65,6 @@ public sealed class FraudRuleOptionsValidator : IValidateOptions<FraudRuleOption
                 $"{nameof(FraudRuleOptions.HistoryLookbackMinutes)} ({options.HistoryLookbackMinutes}) must cover the longest rule window ({longestWindow} minutes).");
         }
 
-        return failures.Count == 0
-            ? ValidateOptionsResult.Success
-            : ValidateOptionsResult.Fail(failures);
+        return failures;
     }
 }

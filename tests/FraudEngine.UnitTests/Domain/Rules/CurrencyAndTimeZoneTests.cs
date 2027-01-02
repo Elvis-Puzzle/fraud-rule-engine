@@ -1,9 +1,6 @@
-using FraudEngine.Application;
 using FraudEngine.Domain.Models;
 using FraudEngine.Domain.Rules;
 using FraudEngine.UnitTests.TestHelpers;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 
 namespace FraudEngine.UnitTests.Domain.Rules;
@@ -18,18 +15,15 @@ public class CurrencyAndTimeZoneTests
 
     private static List<string> TriggeredCodes(Transaction current, params Transaction[] history)
     {
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        var ruleSet = RuleSet.Create(1, new FraudRuleOptions
         {
-            ["FraudRules:BaseCurrency"] = "ZAR",
-            ["FraudRules:CurrencyRates:USD"] = "20",
-            ["FraudRules:CurrencyRates:JPY"] = "0.1",
-            ["FraudRules:UnusualHourTimeZone"] = "Africa/Johannesburg"
-        }).Build();
-
-        using var provider = new ServiceCollection().AddFraudRules(configuration).BuildServiceProvider();
+            BaseCurrency = "ZAR",
+            CurrencyRates = new() { ["USD"] = 20m, ["JPY"] = 0.1m },
+            UnusualHourTimeZone = "Africa/Johannesburg"
+        });
         var context = new TransactionEvaluationContext { Current = current, RecentHistory = history };
 
-        return provider.GetServices<IFraudRule>()
+        return ruleSet.Rules
             .Select(rule => rule.Evaluate(context))
             .Where(result => result.Triggered)
             .Select(result => result.RuleCode)

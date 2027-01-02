@@ -21,16 +21,21 @@
         "base_url": "http://localhost:8080",
         "token": "PASTE_YOUR_DOTNET_USER_JWTS_TOKEN_HERE",
         "fraud_case_id": "00000000-0000-0000-0000-000000000000",
-        "transaction_id": "txn-blacklist-1"
+        "transaction_id": "txn-blacklist-1",
+        "manager_token": "paste-a-FraudRiskManager-token-here"
       },
       "dataPropertyOrder": {
-        "&": ["base_url", "token", "fraud_case_id", "transaction_id"]
+        "&": [
+          "base_url",
+          "token",
+          "fraud_case_id",
+          "transaction_id"
+        ]
       },
       "color": null,
       "isPrivate": false,
       "metaSortKey": 1
     },
-
     {
       "_id": "fld_health",
       "_type": "request_group",
@@ -61,7 +66,6 @@
       "authentication": {},
       "metaSortKey": 2
     },
-
     {
       "_id": "fld_auth_demo",
       "_type": "request_group",
@@ -96,7 +100,6 @@
       },
       "metaSortKey": 2
     },
-
     {
       "_id": "fld_fraud_cases",
       "_type": "request_group",
@@ -113,8 +116,14 @@
       "method": "GET",
       "url": "{{ _.base_url }}/api/v1/fraud-cases",
       "parameters": [
-        { "name": "minSeverity", "value": "high" },
-        { "name": "pageSize", "value": "10" }
+        {
+          "name": "minSeverity",
+          "value": "high"
+        },
+        {
+          "name": "pageSize",
+          "value": "10"
+        }
       ],
       "headers": [],
       "authentication": {
@@ -177,7 +186,10 @@
       "method": "PATCH",
       "url": "{{ _.base_url }}/api/v1/fraud-cases/{{ _.fraud_case_id }}/status",
       "headers": [
-        { "name": "Content-Type", "value": "application/json" }
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
       ],
       "body": {
         "mimeType": "application/json",
@@ -189,6 +201,134 @@
         "prefix": "Bearer"
       },
       "metaSortKey": 5
+    },
+    {
+      "_id": "fld_rule_settings",
+      "_type": "request_group",
+      "parentId": "wrk_fraud_rule_engine",
+      "name": "4. Rule settings and blacklist",
+      "description": "All require a bearer token; the status update additionally requires the FraudAnalyst role.",
+      "metaSortKey": 4
+    },
+    {
+      "_id": "req_settings_active",
+      "_type": "request",
+      "parentId": "fld_rule_settings",
+      "name": "Current settings",
+      "method": "GET",
+      "url": "{{ _.base_url }}/api/v1/rule-settings",
+      "headers": [],
+      "body": {},
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.token }}",
+        "prefix": "Bearer"
+      },
+      "metaSortKey": 15
+    },
+    {
+      "_id": "req_settings_history",
+      "_type": "request",
+      "parentId": "fld_rule_settings",
+      "name": "History (who, when, why)",
+      "method": "GET",
+      "url": "{{ _.base_url }}/api/v1/rule-settings/versions",
+      "headers": [],
+      "body": {},
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.token }}",
+        "prefix": "Bearer"
+      },
+      "metaSortKey": 16
+    },
+    {
+      "_id": "req_settings_change",
+      "_type": "request",
+      "parentId": "fld_rule_settings",
+      "name": "Change a limit (requires FraudRiskManager role)",
+      "method": "POST",
+      "url": "{{ _.base_url }}/api/v1/rule-settings/versions",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"basedOnVersion\": 1,\n  \"reason\": \"Quarterly risk review\",\n  \"changes\": {\n    \"highValueThreshold\": 40000\n  }\n}"
+      },
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.manager_token }}",
+        "prefix": "Bearer"
+      },
+      "metaSortKey": 17
+    },
+    {
+      "_id": "req_settings_restore",
+      "_type": "request",
+      "parentId": "fld_rule_settings",
+      "name": "Restore version 1 (requires FraudRiskManager role)",
+      "method": "POST",
+      "url": "{{ _.base_url }}/api/v1/rule-settings/versions/1/restore",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"basedOnVersion\": 2,\n  \"reason\": \"Too many false alarms\"\n}"
+      },
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.manager_token }}",
+        "prefix": "Bearer"
+      },
+      "metaSortKey": 18
+    },
+    {
+      "_id": "req_blacklist_list",
+      "_type": "request",
+      "parentId": "fld_rule_settings",
+      "name": "Blacklist",
+      "method": "GET",
+      "url": "{{ _.base_url }}/api/v1/merchant-blacklist",
+      "headers": [],
+      "body": {},
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.token }}",
+        "prefix": "Bearer"
+      },
+      "metaSortKey": 19
+    },
+    {
+      "_id": "req_blacklist_add",
+      "_type": "request",
+      "parentId": "fld_rule_settings",
+      "name": "Add to blacklist (requires FraudRiskManager role)",
+      "method": "POST",
+      "url": "{{ _.base_url }}/api/v1/merchant-blacklist",
+      "headers": [
+        {
+          "name": "Content-Type",
+          "value": "application/json"
+        }
+      ],
+      "body": {
+        "mimeType": "application/json",
+        "text": "{\n  \"kind\": \"merchantName\",\n  \"value\": \"Fake Store\",\n  \"reason\": \"Reported by customers\"\n}"
+      },
+      "authentication": {
+        "type": "bearer",
+        "token": "{{ _.manager_token }}",
+        "prefix": "Bearer"
+      },
+      "metaSortKey": 20
     }
   ]
 }
