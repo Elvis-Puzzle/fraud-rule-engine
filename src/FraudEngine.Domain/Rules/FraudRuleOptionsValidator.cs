@@ -7,7 +7,7 @@ namespace FraudEngine.Domain.Rules;
 /// as a structuring sub-threshold above the aggregate threshold. Used both when settings are changed
 /// and when they are loaded, so invalid settings can neither be saved nor used.
 /// </summary>
-public static class FraudRuleOptionsValidator
+internal static class FraudRuleOptionsValidator
 {
     /// <summary>Returns every problem found; empty means valid.</summary>
     public static IReadOnlyList<string> Validate(FraudRuleOptions options)

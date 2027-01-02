@@ -1,5 +1,4 @@
 using FraudEngine.Domain.Models;
-using Microsoft.Extensions.Options;
 
 namespace FraudEngine.Domain.Rules;
 
@@ -7,9 +6,9 @@ namespace FraudEngine.Domain.Rules;
 /// Flags two transactions on the same account, from different countries, close enough together
 /// in time that physical travel between them would not have been possible.
 /// </summary>
-public sealed class ImpossibleTravelRule(IOptions<FraudRuleOptions> options) : IFraudRule
+internal sealed class ImpossibleTravelRule(FraudRuleOptions options) : IFraudRule
 {
-    private readonly FraudRuleOptions _options = options.Value;
+    private readonly FraudRuleOptions _options = options;
 
     public string Code => "IMPOSSIBLE_TRAVEL";
     public string Name => "Impossible Travel";

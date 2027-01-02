@@ -1,20 +1,19 @@
 using FraudEngine.Domain.Models;
 using FraudEngine.Domain.Rules;
 using FraudEngine.UnitTests.TestHelpers;
-using Microsoft.Extensions.Options;
 using Shouldly;
 
 namespace FraudEngine.UnitTests.Domain.Rules;
 
 public class UnusualHourRuleTests
 {
-    private static UnusualHourRule CreateRule() => new(Options.Create(new FraudRuleOptions
+    private static UnusualHourRule CreateRule() => new(new FraudRuleOptions
     {
         UnusualHourTimeZone = "Etc/UTC", // keeps the hours below literal; CurrencyAndTimeZoneTests covers conversion
         UnusualHourStart = 0,
         UnusualHourEnd = 4,
         UnusualHourAmountThreshold = 5_000m
-    }), TestCurrencyConverter.ZarOnly);
+    }, TestCurrencyConverter.ZarOnly);
 
     [Fact]
     public void Evaluate_LargeAmountDuringUnusualHour_Triggers()
@@ -64,13 +63,13 @@ public class UnusualHourRuleTests
     // The window can wrap past midnight (e.g. 22:00-04:00), which flips the rule's comparison
     // from "start <= hour < end" to "hour >= start || hour < end" — an entirely different branch
     // that a straight 0-4 window (used by every other test above) never exercises.
-    private static UnusualHourRule CreateWrapAroundRule() => new(Options.Create(new FraudRuleOptions
+    private static UnusualHourRule CreateWrapAroundRule() => new(new FraudRuleOptions
     {
         UnusualHourTimeZone = "Etc/UTC", // keeps the hours below literal; CurrencyAndTimeZoneTests covers conversion
         UnusualHourStart = 22,
         UnusualHourEnd = 4,
         UnusualHourAmountThreshold = 5_000m
-    }), TestCurrencyConverter.ZarOnly);
+    }, TestCurrencyConverter.ZarOnly);
 
     [Theory]
     [InlineData(23)] // after the wrap point, before midnight

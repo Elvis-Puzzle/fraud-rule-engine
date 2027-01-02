@@ -6,7 +6,7 @@ namespace FraudEngine.Domain.Rules;
 /// Flags a transaction whose currency has no configured rate. The amount-based rules cannot judge it,
 /// and saying nothing would let it pass as clean, so it is raised for manual review instead.
 /// </summary>
-public sealed class UnsupportedCurrencyRule(ICurrencyConverter currencyConverter) : IFraudRule
+internal sealed class UnsupportedCurrencyRule(ICurrencyConverter currencyConverter) : IFraudRule
 {
     public string Code => "UNSUPPORTED_CURRENCY";
     public string Name => "Unsupported Currency";

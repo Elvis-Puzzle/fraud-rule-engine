@@ -62,7 +62,7 @@ More detail: [architecture diagrams and failure table](docs/architecture.md) and
 
 | Project | Contains | May use |
 |---|---|---|
-| `src/FraudEngine.Domain` | The fraud rules and their models | nothing else in the solution |
+| `src/FraudEngine.Domain` | The fraud rules, scoring and models. Packaged as `FraudEngine.Rules` | nothing but .NET |
 | `src/FraudEngine.Application` | Use cases (evaluate, query), event contracts, validation | Domain |
 | `src/FraudEngine.Infrastructure` | Postgres, Kafka consumer and producer, outbox, health checks | Application |
 | `src/FraudEngine.Api` | REST API | Infrastructure |
@@ -113,6 +113,22 @@ database directly.
 EF Core over Postgres, with a read/write split — the write path uses a normal role, the retrieval
 API queries through a separate, least-privilege **read-only** Postgres role that can only ever
 `SELECT` (see `scripts/init-db`).
+
+## Using the rules in another project
+
+The rules are also a package with no dependencies, so they can be used without Kafka or a database:
+
+```csharp
+var rules = RuleSet.Create(1, new FraudRuleOptions());
+var result = rules.Evaluate(transaction, history);   // score, severity, reasons
+```
+
+See the [package guide](src/FraudEngine.Domain/README.md). To build the package and run a sample program that
+installs it:
+
+```bash
+./scripts/run-sample.sh
+```
 
 ## Tech Stack
 

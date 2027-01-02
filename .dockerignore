@@ -10,5 +10,7 @@ docker-compose.yml
 scripts
 .github
 docs
+artifacts
+samples
 insomnia
 tests

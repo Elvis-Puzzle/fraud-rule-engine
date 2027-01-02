@@ -1,7 +1,6 @@
 using FraudEngine.Domain.Models;
 using FraudEngine.Domain.Rules;
 using FraudEngine.UnitTests.TestHelpers;
-using Microsoft.Extensions.Options;
 using Shouldly;
 
 namespace FraudEngine.UnitTests.Domain.Rules;
@@ -9,7 +8,7 @@ namespace FraudEngine.UnitTests.Domain.Rules;
 public class HighValueTransactionRuleTests
 {
     private static HighValueTransactionRule CreateRule(decimal threshold = 50_000m) =>
-        new(Options.Create(new FraudRuleOptions { HighValueThreshold = threshold }), TestCurrencyConverter.ZarOnly);
+        new(new FraudRuleOptions { HighValueThreshold = threshold }, TestCurrencyConverter.ZarOnly);
 
     [Fact]
     public void Evaluate_AmountBelowThreshold_DoesNotTrigger()

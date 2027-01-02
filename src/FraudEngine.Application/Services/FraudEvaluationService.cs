@@ -29,27 +29,15 @@ public sealed partial class FraudEvaluationService(
         var since = transaction.OccurredAt.AddMinutes(-ruleSet.Settings.HistoryLookbackMinutes);
         var history = await repository.GetRecentHistoryAsync(transaction.AccountId, since, cancellationToken);
 
-        var context = new TransactionEvaluationContext
-        {
-            Current = transaction,
-            RecentHistory = history
-        };
+        var assessment = ruleSet.Evaluate(transaction, history);
 
-        var triggered = ruleSet.Rules
-            .Select(rule => rule.Evaluate(context))
-            .Where(result => result.Triggered)
-            .ToList();
-
-        if (triggered.Count == 0)
+        if (!assessment.IsFlagged)
         {
             // Clean transactions still need their snapshot stored: it is both the redelivery marker
             // and part of the account history that later transactions are evaluated against.
             await repository.RecordEvaluationAsync(transaction, fraudCase: null, outboxMessage: null, correlationId, cancellationToken);
             return null;
         }
-
-        var overallScore = Math.Min(100, triggered.Max(r => r.Score) + (triggered.Count - 1) * 5);
-        var severity = ToSeverity(overallScore);
 
         var result = new FraudCaseResult
         {
@@ -60,13 +48,13 @@ public sealed partial class FraudEvaluationService(
             Amount = transaction.Amount,
             Currency = transaction.Currency,
             Category = transaction.Category,
-            Severity = severity,
-            OverallScore = overallScore,
+            Severity = assessment.Severity,
+            OverallScore = assessment.Score,
             Status = FraudCaseStatus.Open,
             OccurredAt = transaction.OccurredAt,
             EvaluatedAt = DateTimeOffset.UtcNow,
-            RuleSettingsVersion = ruleSet.Version,
-            TriggeredRules = triggered
+            RuleSettingsVersion = assessment.SettingsVersion,
+            TriggeredRules = assessment.TriggeredRules
         };
 
         // One atomic commit: snapshot + case + the event announcing it (transactional outbox). The
@@ -81,19 +69,10 @@ public sealed partial class FraudEvaluationService(
         await repository.RecordEvaluationAsync(transaction, result, outboxMessage, correlationId, cancellationToken);
 
         LogFraudCaseRaised(
-            result.Id, transaction.TransactionId, transaction.AccountId, triggered.Count, severity, overallScore);
+            result.Id, transaction.TransactionId, transaction.AccountId, assessment.TriggeredRules.Count, assessment.Severity, assessment.Score);
 
         return result;
     }
-
-    private static FraudSeverity ToSeverity(int score) => score switch
-    {
-        >= 85 => FraudSeverity.Critical,
-        >= 65 => FraudSeverity.High,
-        >= 40 => FraudSeverity.Medium,
-        > 0 => FraudSeverity.Low,
-        _ => FraudSeverity.None
-    };
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Transaction {TransactionId} was already processed — treating this as a Kafka redelivery, not re-evaluating.")]
     private partial void LogAlreadyProcessed(string transactionId);

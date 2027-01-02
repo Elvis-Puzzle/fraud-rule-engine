@@ -1,7 +1,6 @@
 using FraudEngine.Domain.Models;
 using FraudEngine.Domain.Rules;
 using FraudEngine.UnitTests.TestHelpers;
-using Microsoft.Extensions.Options;
 using Shouldly;
 
 namespace FraudEngine.UnitTests.Domain.Rules;
@@ -11,7 +10,7 @@ public class DuplicateTransactionRuleTests
     private static readonly DateTimeOffset Now = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
 
     private static DuplicateTransactionRule CreateRule() =>
-        new(Options.Create(new FraudRuleOptions { DuplicateWindowMinutes = 2 }));
+        new(new FraudRuleOptions { DuplicateWindowMinutes = 2 });
 
     [Fact]
     public void Evaluate_MatchingTransactionWithinWindow_Triggers()

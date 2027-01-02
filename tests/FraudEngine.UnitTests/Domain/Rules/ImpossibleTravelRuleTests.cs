@@ -1,7 +1,6 @@
 using FraudEngine.Domain.Models;
 using FraudEngine.Domain.Rules;
 using FraudEngine.UnitTests.TestHelpers;
-using Microsoft.Extensions.Options;
 using Shouldly;
 
 namespace FraudEngine.UnitTests.Domain.Rules;
@@ -11,7 +10,7 @@ public class ImpossibleTravelRuleTests
     private static readonly DateTimeOffset Now = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
 
     private static ImpossibleTravelRule CreateRule(int windowMinutes = 120) =>
-        new(Options.Create(new FraudRuleOptions { ImpossibleTravelWindowMinutes = windowMinutes }));
+        new(new FraudRuleOptions { ImpossibleTravelWindowMinutes = windowMinutes });
 
     [Fact]
     public void Evaluate_SameCountryAsRecentHistory_DoesNotTrigger()

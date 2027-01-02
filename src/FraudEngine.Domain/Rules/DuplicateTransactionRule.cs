@@ -1,5 +1,4 @@
 using FraudEngine.Domain.Models;
-using Microsoft.Extensions.Options;
 
 namespace FraudEngine.Domain.Rules;
 
@@ -7,9 +6,9 @@ namespace FraudEngine.Domain.Rules;
 /// Flags a transaction that looks like an accidental or malicious replay: same account, amount,
 /// currency and counterparty repeated within a very short window.
 /// </summary>
-public sealed class DuplicateTransactionRule(IOptions<FraudRuleOptions> options) : IFraudRule
+internal sealed class DuplicateTransactionRule(FraudRuleOptions options) : IFraudRule
 {
-    private readonly FraudRuleOptions _options = options.Value;
+    private readonly FraudRuleOptions _options = options;
 
     public string Code => "DUPLICATE";
     public string Name => "Duplicate Transaction";

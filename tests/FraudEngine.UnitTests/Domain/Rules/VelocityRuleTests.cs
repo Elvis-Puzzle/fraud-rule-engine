@@ -1,7 +1,6 @@
 using FraudEngine.Domain.Models;
 using FraudEngine.Domain.Rules;
 using FraudEngine.UnitTests.TestHelpers;
-using Microsoft.Extensions.Options;
 using Shouldly;
 
 namespace FraudEngine.UnitTests.Domain.Rules;
@@ -11,11 +10,11 @@ public class VelocityRuleTests
     private static readonly DateTimeOffset Now = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
 
     private static VelocityRule CreateRule(int windowMinutes = 10, int maxTransactions = 5) =>
-        new(Options.Create(new FraudRuleOptions
+        new(new FraudRuleOptions
         {
             VelocityWindowMinutes = windowMinutes,
             VelocityMaxTransactions = maxTransactions
-        }));
+        });
 
     [Fact]
     public void Evaluate_FewTransactionsInWindow_DoesNotTrigger()

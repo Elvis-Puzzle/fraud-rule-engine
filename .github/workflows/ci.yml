@@ -35,6 +35,14 @@ jobs:
       - name: Build (warnings are errors, NuGet audit fails on vulnerable packages)
         run: dotnet build $SOLUTION -c Release --no-restore
 
+      - name: Package the rules and run the sample that installs the package
+        run: ./scripts/run-sample.sh
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: rules-package
+          path: artifacts/packages/*.nupkg
+
       - name: Unit tests with coverage
         run: >
           dotnet test tests/FraudEngine.UnitTests -c Release --no-build

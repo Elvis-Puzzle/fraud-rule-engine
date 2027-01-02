@@ -1,5 +1,4 @@
 using System.Collections.Frozen;
-using Microsoft.Extensions.Options;
 
 namespace FraudEngine.Domain.Rules;
 
@@ -7,12 +6,12 @@ namespace FraudEngine.Domain.Rules;
 /// Uses the fixed rates in configuration. Thresholds are coarse, so an approximate rate is good
 /// enough to decide "is this large?". These rates must never be used to move or report money.
 /// </summary>
-public sealed class ConfiguredCurrencyConverter(IOptions<FraudRuleOptions> options) : ICurrencyConverter
+internal sealed class ConfiguredCurrencyConverter(FraudRuleOptions options) : ICurrencyConverter
 {
     private readonly FrozenDictionary<string, decimal> _rates =
-        options.Value.CurrencyRates.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
+        options.CurrencyRates.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
-    public string BaseCurrency { get; } = options.Value.BaseCurrency;
+    public string BaseCurrency { get; } = options.BaseCurrency;
 
     public bool TryConvertToBase(decimal amount, string currency, out decimal baseAmount)
     {

@@ -1,12 +1,11 @@
 using FraudEngine.Domain.Models;
-using Microsoft.Extensions.Options;
 
 namespace FraudEngine.Domain.Rules;
 
 /// <summary>Flags any single transaction at or above the configured high-value threshold.</summary>
-public sealed class HighValueTransactionRule(IOptions<FraudRuleOptions> options, ICurrencyConverter currencyConverter) : IFraudRule
+internal sealed class HighValueTransactionRule(FraudRuleOptions options, ICurrencyConverter currencyConverter) : IFraudRule
 {
-    private readonly FraudRuleOptions _options = options.Value;
+    private readonly FraudRuleOptions _options = options;
 
     public string Code => "HIGH_VALUE";
     public string Name => "High Value Transaction";

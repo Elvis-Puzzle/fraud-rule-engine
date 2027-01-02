@@ -1,5 +1,4 @@
 using FraudEngine.Domain.Models;
-using Microsoft.Extensions.Options;
 
 namespace FraudEngine.Domain.Rules;
 
@@ -8,9 +7,9 @@ namespace FraudEngine.Domain.Rules;
 /// sum within a window crosses the aggregate threshold — a common way to avoid single-transaction
 /// monitoring.
 /// </summary>
-public sealed class StructuringRule(IOptions<FraudRuleOptions> options, ICurrencyConverter currencyConverter) : IFraudRule
+internal sealed class StructuringRule(FraudRuleOptions options, ICurrencyConverter currencyConverter) : IFraudRule
 {
-    private readonly FraudRuleOptions _options = options.Value;
+    private readonly FraudRuleOptions _options = options;
 
     public string Code => "STRUCTURING";
     public string Name => "Potential Structuring";

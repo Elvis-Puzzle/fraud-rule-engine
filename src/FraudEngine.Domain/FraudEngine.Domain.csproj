@@ -1,8 +1,24 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- The rules and their models. No database, Kafka or web dependencies belong here. -->
+  <!-- The rules and their models, also published as a package. Keep it free of dependencies. -->
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackageId>FraudEngine.Rules</PackageId>
+    <Version>1.0.0</Version>
+    <Description>Fraud rules for card and account transactions: score, severity and reasons. No database or broker needed.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- Public types are documented where it helps; not every property needs a comment. -->
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
   <ItemGroup>
-    <PackageReference Include="Microsoft.Extensions.Options" />
+    <None Include="README.md" Pack="true" PackagePath="" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The tests reach the individual rules; users of the package go through RuleSet. -->
+    <InternalsVisibleTo Include="FraudEngine.UnitTests" />
   </ItemGroup>
 
 </Project>

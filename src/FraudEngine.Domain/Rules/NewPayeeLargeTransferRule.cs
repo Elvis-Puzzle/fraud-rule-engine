@@ -1,12 +1,11 @@
 using FraudEngine.Domain.Models;
-using Microsoft.Extensions.Options;
 
 namespace FraudEngine.Domain.Rules;
 
 /// <summary>Flags a large transfer to a payee the customer has never paid before.</summary>
-public sealed class NewPayeeLargeTransferRule(IOptions<FraudRuleOptions> options, ICurrencyConverter currencyConverter) : IFraudRule
+internal sealed class NewPayeeLargeTransferRule(FraudRuleOptions options, ICurrencyConverter currencyConverter) : IFraudRule
 {
-    private readonly FraudRuleOptions _options = options.Value;
+    private readonly FraudRuleOptions _options = options;
 
     public string Code => "NEW_PAYEE_LARGE_TRANSFER";
     public string Name => "New Payee Large Transfer";

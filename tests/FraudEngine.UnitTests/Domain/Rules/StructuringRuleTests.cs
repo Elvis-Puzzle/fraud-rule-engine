@@ -1,7 +1,6 @@
 using FraudEngine.Domain.Models;
 using FraudEngine.Domain.Rules;
 using FraudEngine.UnitTests.TestHelpers;
-using Microsoft.Extensions.Options;
 using Shouldly;
 
 namespace FraudEngine.UnitTests.Domain.Rules;
@@ -10,12 +9,12 @@ public class StructuringRuleTests
 {
     private static readonly DateTimeOffset Now = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
 
-    private static StructuringRule CreateRule() => new(Options.Create(new FraudRuleOptions
+    private static StructuringRule CreateRule() => new(new FraudRuleOptions
     {
         StructuringSubThreshold = 10_000m,
         StructuringAggregateThreshold = 25_000m,
         StructuringWindowMinutes = 60
-    }), TestCurrencyConverter.ZarOnly);
+    }, TestCurrencyConverter.ZarOnly);
 
     [Fact]
     public void Evaluate_SingleSubThresholdTransaction_DoesNotTrigger()

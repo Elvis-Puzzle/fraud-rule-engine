@@ -1,7 +1,6 @@
 using FraudEngine.Domain.Models;
 using FraudEngine.Domain.Rules;
 using FraudEngine.UnitTests.TestHelpers;
-using Microsoft.Extensions.Options;
 using Shouldly;
 
 namespace FraudEngine.UnitTests.Domain.Rules;
@@ -9,7 +8,7 @@ namespace FraudEngine.UnitTests.Domain.Rules;
 public class NewPayeeLargeTransferRuleTests
 {
     private static NewPayeeLargeTransferRule CreateRule() =>
-        new(Options.Create(new FraudRuleOptions { NewPayeeAmountThreshold = 15_000m }), TestCurrencyConverter.ZarOnly);
+        new(new FraudRuleOptions { NewPayeeAmountThreshold = 15_000m }, TestCurrencyConverter.ZarOnly);
 
     [Fact]
     public void Evaluate_NewPayeeAboveThreshold_Triggers()

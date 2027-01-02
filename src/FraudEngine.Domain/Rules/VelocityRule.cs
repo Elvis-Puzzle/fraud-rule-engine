@@ -1,12 +1,11 @@
 using FraudEngine.Domain.Models;
-using Microsoft.Extensions.Options;
 
 namespace FraudEngine.Domain.Rules;
 
 /// <summary>Flags an account transacting too many times in a short sliding window.</summary>
-public sealed class VelocityRule(IOptions<FraudRuleOptions> options) : IFraudRule
+internal sealed class VelocityRule(FraudRuleOptions options) : IFraudRule
 {
-    private readonly FraudRuleOptions _options = options.Value;
+    private readonly FraudRuleOptions _options = options;
 
     public string Code => "VELOCITY";
     public string Name => "Transaction Velocity";

@@ -1,18 +1,17 @@
 using FraudEngine.Domain.Models;
 using FraudEngine.Domain.Rules;
 using FraudEngine.UnitTests.TestHelpers;
-using Microsoft.Extensions.Options;
 using Shouldly;
 
 namespace FraudEngine.UnitTests.Domain.Rules;
 
 public class BlacklistedMerchantRuleTests
 {
-    private static BlacklistedMerchantRule CreateRule() => new(Options.Create(new FraudRuleOptions
+    private static BlacklistedMerchantRule CreateRule() => new(new FraudRuleOptions
     {
         BlacklistedMerchantCategoryCodes = ["7995"],
         BlacklistedMerchantNames = ["Shady Exchange"]
-    }));
+    });
 
     [Fact]
     public void Evaluate_BlacklistedMerchantCategoryCode_Triggers()

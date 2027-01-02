@@ -1,13 +1,12 @@
 using FraudEngine.Domain.Models;
-using Microsoft.Extensions.Options;
 
 namespace FraudEngine.Domain.Rules;
 
 /// <summary>Flags larger transactions occurring during a configured overnight window, in local time.</summary>
-public sealed class UnusualHourRule(IOptions<FraudRuleOptions> options, ICurrencyConverter currencyConverter) : IFraudRule
+internal sealed class UnusualHourRule(FraudRuleOptions options, ICurrencyConverter currencyConverter) : IFraudRule
 {
-    private readonly FraudRuleOptions _options = options.Value;
-    private readonly TimeZoneInfo _timeZone = TimeZoneInfo.FindSystemTimeZoneById(options.Value.UnusualHourTimeZone);
+    private readonly FraudRuleOptions _options = options;
+    private readonly TimeZoneInfo _timeZone = TimeZoneInfo.FindSystemTimeZoneById(options.UnusualHourTimeZone);
 
     public string Code => "UNUSUAL_HOUR";
     public string Name => "Unusual Hour Transaction";

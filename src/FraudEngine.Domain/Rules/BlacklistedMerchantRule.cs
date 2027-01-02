@@ -1,12 +1,11 @@
 using FraudEngine.Domain.Models;
-using Microsoft.Extensions.Options;
 
 namespace FraudEngine.Domain.Rules;
 
 /// <summary>Flags transactions against a merchant or merchant category code on the configured blacklist.</summary>
-public sealed class BlacklistedMerchantRule(IOptions<FraudRuleOptions> options) : IFraudRule
+internal sealed class BlacklistedMerchantRule(FraudRuleOptions options) : IFraudRule
 {
-    private readonly FraudRuleOptions _options = options.Value;
+    private readonly FraudRuleOptions _options = options;
 
     public string Code => "BLACKLISTED_MERCHANT";
     public string Name => "Blacklisted Merchant";

@@ -14,3 +14,4 @@ A decision that changes gets a new record that replaces the old one; old records
 | [7](0007-readiness-checks-the-database-only.md) | Readiness checks Postgres, not Kafka | The API starts to depend on Kafka |
 | [8](0008-read-only-database-role.md) | Separate read-only database login for queries | A read replica is added |
 | [9](0009-versioned-rule-settings.md) | Rule settings in the database, as versions | 30 seconds is too slow, or changes need approval |
+| [10](0010-rules-as-a-library.md) | Publish the rules as a dependency-free library | Users are not on .NET, or need changes at once |
